@@ -4,3 +4,4 @@ torch
 streamlit
 paho-mqtt
 pytest
+joblib

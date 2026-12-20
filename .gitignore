@@ -1,7 +1,12 @@
+data/*
+!data/raw/
 data/raw/*
 !data/raw/.gitkeep
+!data/processed/
 data/processed/*
 !data/processed/.gitkeep
+models/*
+!models/.gitkeep
 models/*.pt
 models/*.pkl
 __pycache__/

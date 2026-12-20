@@ -1,0 +1,100 @@
+{
+  "dataset": "NSL-KDD",
+  "data_source": "https://github.com/defcom17/NSL_KDD",
+  "seed": 42,
+  "label_mapping": {
+    "normal": 0,
+    "attack": 1
+  },
+  "positive_class": "attack",
+  "confusion_matrix_order": "[[TN, FP], [FN, TP]]",
+  "training_rows": 125973,
+  "validation_rows": 25195,
+  "official_test_rows": 22544,
+  "validation_split": {
+    "fraction": 0.2,
+    "random_state": 42,
+    "stratified": true
+  },
+  "selection_rule": "Highest validation F1; ties follow the listed model order.",
+  "mlp_epochs_selected_on_validation": 10,
+  "validation_metrics": {
+    "Random Forest": {
+      "precision": 0.9994877923851802,
+      "recall": 0.9984649496844619,
+      "f1": 0.9989761092150171,
+      "confusion_matrix": [
+        [
+          13463,
+          6
+        ],
+        [
+          18,
+          11708
+        ]
+      ]
+    },
+    "PyTorch MLP": {
+      "precision": 0.9958151849005039,
+      "recall": 0.9943714821763602,
+      "f1": 0.9950928098997226,
+      "confusion_matrix": [
+        [
+          13420,
+          49
+        ],
+        [
+          66,
+          11660
+        ]
+      ]
+    }
+  },
+  "official_kddtest_plus_metrics": {
+    "Random Forest": {
+      "precision": 0.9689228958210713,
+      "recall": 0.641393282942414,
+      "f1": 0.7718492123030758,
+      "confusion_matrix": [
+        [
+          9447,
+          264
+        ],
+        [
+          4602,
+          8231
+        ]
+      ]
+    },
+    "PyTorch MLP": {
+      "precision": 0.9240683063043712,
+      "recall": 0.6704589729603366,
+      "f1": 0.7770953757225434,
+      "confusion_matrix": [
+        [
+          9004,
+          707
+        ],
+        [
+          4229,
+          8604
+        ]
+      ]
+    }
+  },
+  "best_model": {
+    "name": "Random Forest",
+    "saved_to": "models\\best_model.pkl"
+  },
+  "source_file_sha256": {
+    "KDDTrain+.txt": "1b86d2f957b33082081bba410fe129b475efebcc13c9014c3f447c8271aadf95",
+    "KDDTest+.txt": "fa46b0935342616aa83b7c2578db355b6a7aaabbc492248172c7a1e8b7ab8f84"
+  },
+  "versions": {
+    "python": "3.11.0",
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "scikit_learn": "1.9.1",
+    "torch": "2.16.0+cpu"
+  }
+}

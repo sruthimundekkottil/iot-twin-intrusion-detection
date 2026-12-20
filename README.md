@@ -27,6 +27,7 @@ for suspicious behavior. A dashboard will present device state and alerts.
 - tests/ — automated checks
 - docker/ — container configuration
 - docs/ — project documentation
+- reports/ — reproducible evaluation outputs
 
 ## Setup
 
@@ -39,8 +40,37 @@ dependencies:
 
 ## Running the project
 
-Run instructions will be added as the simulator, detectors, and dashboard are
-implemented.
+### Phase 1: ML baseline
+
+The NSL-KDD files live locally in data/raw/ and are excluded from Git. The
+original UNB/CIC page is https://www.unb.ca/cic/datasets/nsl.html; it currently
+states that the dataset is no longer available there. The files were obtained
+from the public mirror https://github.com/defcom17/NSL_KDD.
+
+The script trains on KDDTrain+.txt, makes a fixed-seed validation split from
+that training file for model selection, then refits both models on all of
+KDDTrain+.txt. Final metrics use the separate official KDDTest+.txt split.
+Labels are binary: normal is 0 and any attack is 1. Precision, recall, F1, and
+the confusion matrix are reported for the attack class.
+
+Attack recall is the share of attacks that the detector catches. Low recall
+means more missed attacks (false negatives), so security teams watch it
+alongside precision. The saved model is selected by validation F1; the
+official test split is kept for final evaluation and does not select the model.
+
+Activate the project environment and run:
+
+    .\.venv\Scripts\python.exe -m src.train_models
+
+The metrics are written to reports/phase1_metrics.json. The best model,
+selected by validation F1, is saved locally as models/best_model.pkl; both
+data/ and models/ are excluded from Git except for their .gitkeep placeholders.
+
+### Dataset citation
+
+M. Tavallaee, E. Bagheri, W. Lu, and A. A. Ghorbani, “A Detailed Analysis of the
+KDD CUP 99 Data Set,” 2009. See the NSL-KDD source page for the full reference
+and reuse terms.
 
 ## Limitations
 
