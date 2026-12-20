@@ -1,0 +1,70 @@
+{
+  "synthetic_data": true,
+  "seed": 42,
+  "transport": "local",
+  "mqtt_topics": {
+    "physical": "twinguard/physical/{device_id}",
+    "twin": "twinguard/twin/{device_id}",
+    "alerts": "twinguard/alerts"
+  },
+  "flow_features": [
+    "packet_rate",
+    "bytes",
+    "distinct_ports",
+    "connection_count"
+  ],
+  "split": {
+    "method": "GroupShuffleSplit",
+    "random_state": 42,
+    "train_groups": 36,
+    "test_groups": 12,
+    "train_rows": 2905,
+    "test_rows": 1415,
+    "held_out_attack_types": [
+      "dos_flood",
+      "port_scan",
+      "spoofed_sensor_data"
+    ]
+  },
+  "detectors": {
+    "ml_flow": {
+      "dos_flood": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "port_scan": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "spoofed_sensor_data": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "twin_consistency": {
+      "dos_flood": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "port_scan": {
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091
+      },
+      "spoofed_sensor_data": {
+        "precision": 0.15,
+        "recall": 0.42857142857142855,
+        "f1": 0.2222222222222222
+      }
+    }
+  },
+  "outputs": {
+    "ground_truth": "data\\processed\\phase3_ground_truth.csv",
+    "alerts": "data\\processed\\phase3_alerts.csv",
+    "flow_model": "models\\phase3_flow_detector.pkl"
+  }
+}

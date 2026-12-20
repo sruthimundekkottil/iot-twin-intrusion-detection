@@ -71,7 +71,8 @@ data/ and models/ are excluded from Git except for their .gitkeep placeholders.
 The simulator creates five sensors and one gateway. Every telemetry record uses
 a Ditto-style Thing shape with thingId, attributes, and a telemetry feature
 containing temperature and packet_rate properties. The device status is online
-during normal operation and under_attack while an injected event is active.
+during normal operation and under_attack for visible network attacks; a
+spoofed sensor can remain online because its reported data is being altered.
 
 Edit docs/phase2_attacks.example.json to configure an attack's type,
 target_device, start_time (simulation seconds), and duration (seconds).
@@ -83,6 +84,41 @@ The default run writes Thing telemetry to
 data/processed/telemetry.jsonl and one ground-truth label row per
 device/timestep to data/processed/ground_truth.csv. Both files are generated
 data and remain excluded by the data/ Git ignore rule.
+
+The simulator also emits flow features: packet_rate, bytes, distinct_ports, and
+connection_count. All features include seeded random jitter. The default
+scenario includes legitimate firmware-update and gateway-maintenance bursts;
+these are labelled normal. Spoofed temperature values drift or jump subtly
+within a plausible range. All simulator data is synthetic and is intended for
+learning, not production traffic modelling.
+
+### Phase 3: sync and detection
+
+Phase 3 keeps the NSL-KDD model as a separate baseline. A new scikit-learn
+Random Forest is trained on simulator-generated flow features. Runs are split
+with GroupShuffleSplit using event groups, so no complete attack event appears
+in both training and evaluation. The twin-consistency detector learns normal
+per-device EWMA state and deviation bands from normal training rows.
+
+Start Mosquitto with Docker:
+
+    docker compose up -d mosquitto
+
+Run the reproducible local evaluation:
+
+    .\.venv\Scripts\python.exe -m src.phase3_ids
+
+To exercise the broker transport, use:
+
+    .\.venv\Scripts\python.exe -m src.phase3_ids --transport mqtt
+
+Physical messages use twinguard/physical/{device_id}; synchronized Thing
+messages use twinguard/twin/{device_id}; alerts use twinguard/alerts. The
+evaluation writes the held-out ground truth to
+data/processed/phase3_ground_truth.csv, alerts to
+data/processed/phase3_alerts.csv, and per-attack metrics to
+reports/phase3_metrics.json. These generated datasets and model artifacts are
+excluded from Git.
 
 ### Dataset citation
 

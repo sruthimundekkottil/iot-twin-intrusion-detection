@@ -29,6 +29,40 @@ BASE_TEMPERATURES[GATEWAY_ID] = 24.0
 BASE_PACKET_RATES = {device_id: 1.0 for device_id in SENSOR_IDS}
 BASE_PACKET_RATES[GATEWAY_ID] = 5.0
 ALLOWED_ATTACK_TYPES = {"dos_flood", "port_scan", "spoofed_sensor_data"}
+BASE_PAYLOAD_BYTES = {device_id: 220 for device_id in SENSOR_IDS}
+BASE_PAYLOAD_BYTES[GATEWAY_ID] = 500
+
+
+@dataclass(frozen=True)
+class BenignBurst:
+    """A legitimate high-traffic window, such as a firmware update."""
+
+    burst_id: str
+    target_device: str
+    start_time: float
+    duration: float
+    multiplier: float
+
+    def is_active(self, elapsed_seconds: float) -> bool:
+        return self.start_time <= elapsed_seconds < self.start_time + self.duration
+
+
+DEFAULT_BENIGN_BURSTS = [
+    BenignBurst(
+        burst_id="firmware-update-sensor-4",
+        target_device="sensor-4",
+        start_time=15,
+        duration=4,
+        multiplier=4.5,
+    ),
+    BenignBurst(
+        burst_id="gateway-maintenance",
+        target_device=GATEWAY_ID,
+        start_time=32,
+        duration=3,
+        multiplier=3.0,
+    ),
+]
 
 
 @dataclass(frozen=True)
@@ -129,6 +163,8 @@ class DigitalTwinSimulator:
         seed: int,
         start_timestamp: datetime,
         attacks: list[AttackConfig],
+        run_id: str = "run-1",
+        benign_bursts: list[BenignBurst] | None = None,
     ) -> None:
         if steps <= 0:
             raise ValueError("steps must be greater than zero")
@@ -139,6 +175,10 @@ class DigitalTwinSimulator:
         self.rng = random.Random(seed)
         self.start_timestamp = start_timestamp
         self.attacks = attacks
+        self.run_id = run_id
+        self.benign_bursts = (
+            list(DEFAULT_BENIGN_BURSTS) if benign_bursts is None else benign_bursts
+        )
         self.temperatures = {
             device_id: base + self.rng.uniform(-0.5, 0.5)
             for device_id, base in BASE_TEMPERATURES.items()
@@ -154,26 +194,82 @@ class DigitalTwinSimulator:
             and attack.is_active(elapsed_seconds)
         ]
 
+    def active_bursts(
+        self, device_id: str, elapsed_seconds: float
+    ) -> list[BenignBurst]:
+        return [
+            burst
+            for burst in self.benign_bursts
+            if burst.target_device == device_id
+            and burst.is_active(elapsed_seconds)
+        ]
+
     def state_for_device(
         self, device_id: str, elapsed_seconds: float
-    ) -> tuple[dict[str, Any], list[AttackConfig]]:
+    ) -> tuple[dict[str, Any], dict[str, float], list[AttackConfig], list[BenignBurst]]:
         self.temperatures[device_id] += self.rng.uniform(-0.15, 0.15)
         temperature = self.temperatures[device_id]
         packet_rate = max(
             0.1,
-            BASE_PACKET_RATES[device_id] + self.rng.uniform(-0.1, 0.1),
+            BASE_PACKET_RATES[device_id] * self.rng.uniform(0.9, 1.1),
         )
         active = self.active_attacks(device_id, elapsed_seconds)
+        bursts = self.active_bursts(device_id, elapsed_seconds)
+        bytes_per_packet = BASE_PAYLOAD_BYTES[device_id] * self.rng.uniform(
+            0.85, 1.15
+        )
+        bytes_count = packet_rate * bytes_per_packet * self.rng.uniform(0.9, 1.1)
+        connection_count = max(
+            1, round(packet_rate * self.rng.uniform(1.0, 1.8))
+        )
+        distinct_ports = max(1, round(self.rng.uniform(1.0, 2.5)))
+
+        for burst in bursts:
+            jitter = self.rng.uniform(0.9, 1.1)
+            packet_rate *= burst.multiplier * jitter
+            bytes_count *= burst.multiplier * self.rng.uniform(0.9, 1.1)
+            connection_count = max(
+                1, round(connection_count * burst.multiplier * self.rng.uniform(0.9, 1.1))
+            )
+            distinct_ports = max(
+                distinct_ports, round(self.rng.uniform(2.0, 5.0))
+            )
 
         for attack in active:
             if attack.attack_type == "dos_flood":
-                packet_rate *= 25
+                packet_rate *= self.rng.uniform(18, 28)
+                bytes_count *= self.rng.uniform(18, 30)
+                connection_count = max(
+                    1, round(connection_count * self.rng.uniform(16, 25))
+                )
             elif attack.attack_type == "port_scan":
-                packet_rate *= 8
+                packet_rate *= self.rng.uniform(3.5, 6.0)
+                bytes_count *= self.rng.uniform(2.5, 4.5)
+                connection_count = max(
+                    1, round(connection_count * self.rng.uniform(4, 8))
+                )
+                distinct_ports = max(
+                    distinct_ports, round(self.rng.uniform(12.0, 30.0))
+                )
             elif attack.attack_type == "spoofed_sensor_data":
-                temperature += 35 + self.rng.uniform(-2, 2)
+                attack_window = next(
+                    candidate
+                    for candidate in active
+                    if candidate.attack_type == "spoofed_sensor_data"
+                )
+                drift = min(
+                    2.5,
+                    0.9
+                    + 0.25 * (elapsed_seconds - attack_window.start_time)
+                    + self.rng.uniform(-0.15, 0.15),
+                )
+                temperature += drift
 
-        status = "under_attack" if active else "online"
+        status = (
+            "under_attack"
+            if any(attack.attack_type != "spoofed_sensor_data" for attack in active)
+            else "online"
+        )
         timestamp = (
             self.start_timestamp + timedelta(seconds=elapsed_seconds)
         ).isoformat()
@@ -184,10 +280,16 @@ class DigitalTwinSimulator:
             packet_rate=packet_rate,
             status=status,
         )
-        return thing, active
+        flow = {
+            "packet_rate": round(packet_rate, 2),
+            "bytes": round(bytes_count, 2),
+            "distinct_ports": float(distinct_ports),
+            "connection_count": float(connection_count),
+        }
+        return thing, flow, active, bursts
 
-    def records(self) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
-        """Return timestamp, Thing JSON, and its ground-truth label for each record."""
+    def records(self) -> list[dict[str, Any]]:
+        """Return Thing telemetry and a ground-truth label for every device/timestep."""
         output = []
         for step in range(self.steps):
             elapsed_seconds = step * self.interval_seconds
@@ -195,34 +297,50 @@ class DigitalTwinSimulator:
                 self.start_timestamp + timedelta(seconds=elapsed_seconds)
             ).isoformat()
             for device_id in DEVICE_IDS:
-                thing, active = self.state_for_device(device_id, elapsed_seconds)
+                thing, flow, active, bursts = self.state_for_device(
+                    device_id, elapsed_seconds
+                )
                 labels = "|".join(attack.attack_type for attack in active) or "normal"
                 event_ids = "|".join(attack.event_id for attack in active)
+                burst_ids = "|".join(burst.burst_id for burst in bursts)
                 label = {
                     "timestamp": timestamp,
                     "elapsed_seconds": round(elapsed_seconds, 3),
+                    "run_id": self.run_id,
                     "device_id": device_id,
                     "thing_id": thing["thingId"],
                     "is_attack": int(bool(active)),
                     "attack_type": labels,
                     "attack_event_ids": event_ids,
+                    "benign_burst_ids": burst_ids,
                 }
-                output.append((timestamp, thing, label))
+                output.append(
+                    {
+                        "timestamp": timestamp,
+                        "thing": thing,
+                        "flow": flow,
+                        "label": label,
+                    }
+                )
         return output
 
 
 def write_outputs(
-    records: list[tuple[str, dict[str, Any], dict[str, Any]]],
+    records: list[dict[str, Any]],
     telemetry_path: Path,
     label_path: Path,
 ) -> None:
     telemetry_path.parent.mkdir(parents=True, exist_ok=True)
     label_path.parent.mkdir(parents=True, exist_ok=True)
     with telemetry_path.open("w", encoding="utf-8") as telemetry_file:
-        for timestamp, thing, _ in records:
+        for record in records:
             telemetry_file.write(
                 json.dumps(
-                    {"timestamp": timestamp, "thing": thing},
+                    {
+                        "timestamp": record["timestamp"],
+                        "thing": record["thing"],
+                        "flow": record["flow"],
+                    },
                     separators=(",", ":"),
                 )
                 + "\n"
@@ -231,16 +349,18 @@ def write_outputs(
     label_fields = [
         "timestamp",
         "elapsed_seconds",
+        "run_id",
         "device_id",
         "thing_id",
         "is_attack",
         "attack_type",
         "attack_event_ids",
+        "benign_burst_ids",
     ]
     with label_path.open("w", newline="", encoding="utf-8") as label_file:
         writer = csv.DictWriter(label_file, fieldnames=label_fields)
         writer.writeheader()
-        writer.writerows(label for _, _, label in records)
+        writer.writerows(record["label"] for record in records)
 
 
 def parse_args() -> argparse.Namespace:
@@ -278,7 +398,7 @@ def main() -> None:
     )
     records = simulator.records()
     write_outputs(records, args.telemetry_output, args.ground_truth_output)
-    attack_rows = sum(label["is_attack"] for _, _, label in records)
+    attack_rows = sum(record["label"]["is_attack"] for record in records)
     print(f"Devices: {', '.join(DEVICE_IDS)}")
     print(f"Telemetry records: {len(records)}")
     print(f"Attack-labeled records: {attack_rows}")
