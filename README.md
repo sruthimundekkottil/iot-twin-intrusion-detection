@@ -66,6 +66,24 @@ The metrics are written to reports/phase1_metrics.json. The best model,
 selected by validation F1, is saved locally as models/best_model.pkl; both
 data/ and models/ are excluded from Git except for their .gitkeep placeholders.
 
+### Phase 2: digital-twin simulator
+
+The simulator creates five sensors and one gateway. Every telemetry record uses
+a Ditto-style Thing shape with thingId, attributes, and a telemetry feature
+containing temperature and packet_rate properties. The device status is online
+during normal operation and under_attack while an injected event is active.
+
+Edit docs/phase2_attacks.example.json to configure an attack's type,
+target_device, start_time (simulation seconds), and duration (seconds).
+Supported types are dos_flood, port_scan, and spoofed_sensor_data. Run:
+
+    .\.venv\Scripts\python.exe -m src.simulator
+
+The default run writes Thing telemetry to
+data/processed/telemetry.jsonl and one ground-truth label row per
+device/timestep to data/processed/ground_truth.csv. Both files are generated
+data and remain excluded by the data/ Git ignore rule.
+
 ### Dataset citation
 
 M. Tavallaee, E. Bagheri, W. Lu, and A. A. Ghorbani, “A Detailed Analysis of the

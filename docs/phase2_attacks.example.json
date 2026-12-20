@@ -1,0 +1,20 @@
+[
+  {
+    "type": "dos_flood",
+    "target_device": "gateway-1",
+    "start_time": 10,
+    "duration": 8
+  },
+  {
+    "type": "port_scan",
+    "target_device": "sensor-3",
+    "start_time": 25,
+    "duration": 5
+  },
+  {
+    "type": "spoofed_sensor_data",
+    "target_device": "sensor-2",
+    "start_time": 40,
+    "duration": 6
+  }
+]
